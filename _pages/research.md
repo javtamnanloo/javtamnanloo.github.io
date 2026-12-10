@@ -6,6 +6,7 @@ description: My work, grouped by the methods behind it.
 nav: true
 nav_order: 2
 _styles: >
+  .post-header { display: none; }
   .research-theme { margin-top: 2.4rem; }
   .research-theme:first-of-type { margin-top: 1rem; }
   .research-theme h2 { font-size: 1.5rem; font-weight: 400; margin-bottom: 0.3rem; padding-bottom: 0.35rem; border-bottom: 1px solid var(--global-divider-color); }
