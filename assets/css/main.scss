@@ -31,3 +31,7 @@ html {
 .toc-sidebar {
   padding-bottom: 1rem;
 }
+
+html[data-theme="light"] .publications ol.bibliography li .abbr abbr {
+  background-color: #9b3b96;
+}
