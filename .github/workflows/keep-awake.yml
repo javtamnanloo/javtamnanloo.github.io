@@ -23,9 +23,9 @@ jobs:
     needs: wait
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
       - run: |
@@ -33,33 +33,52 @@ jobs:
           playwright install --with-deps chromium
       - name: Visit the app
         shell: python
+        env:
+          PYTHONUNBUFFERED: "1"
         run: |
           import asyncio
           from playwright.async_api import async_playwright
 
           URL = "https://surface-tension-predictor.streamlit.app/"
 
+          async def came_up(page):
+              await page.goto(URL, wait_until="load", timeout=120000)
+              for _ in range(36):
+                  wake = page.get_by_role("button", name="Yes, get this app back up!")
+                  if await wake.count():
+                      print("::warning::App was asleep; waking it")
+                      await wake.click()
+                  for frame in page.frames:
+                      try:
+                          if await frame.locator("button:has-text('Predict')").count():
+                              return True
+                      except Exception:
+                          pass
+                  await page.wait_for_timeout(5000)
+              for frame in page.frames:
+                  try:
+                      text = await frame.locator("body").inner_text(timeout=3000)
+                      print("Page shows:", " ".join(text.split())[:500])
+                  except Exception:
+                      pass
+              return False
+
           async def main():
               async with async_playwright() as p:
                   browser = await p.chromium.launch()
-                  page = await browser.new_page()
-                  await page.goto(URL, wait_until="load", timeout=120000)
-                  for _ in range(60):
-                      wake = page.get_by_role("button", name="Yes, get this app back up!")
-                      if await wake.count():
-                          print("::warning::App was asleep; waking it")
-                          await wake.click()
-                      for frame in page.frames:
-                          try:
-                              if await frame.locator("button:has-text('Predict')").count():
-                                  print("App is awake")
-                                  await page.wait_for_timeout(60000)
-                                  await browser.close()
-                                  return
-                          except Exception:
-                              pass
-                      await page.wait_for_timeout(5000)
-                  raise SystemExit("The app did not come up within 5 minutes")
+                  for attempt in range(1, 5):
+                      page = await browser.new_page()
+                      try:
+                          if await came_up(page):
+                              print(f"App is awake (attempt {attempt})")
+                              await page.wait_for_timeout(60000)
+                              await browser.close()
+                              return
+                      except Exception as error:
+                          print(f"Attempt {attempt} raised: {error}")
+                      print(f"Attempt {attempt} did not reach the app; reloading")
+                      await page.close()
+                  raise SystemExit("The app did not come up after 4 attempts")
 
           asyncio.run(main())
 
