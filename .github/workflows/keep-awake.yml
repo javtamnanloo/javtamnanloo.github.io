@@ -1,14 +1,27 @@
 name: Keep predictor awake
 
 on:
-  schedule:
-    - cron: "17 */6 * * *"
   workflow_dispatch:
+    inputs:
+      chained:
+        type: boolean
+        default: false
 
 permissions: {}
 
 jobs:
+  wait:
+    if: inputs.chained
+    runs-on: ubuntu-24.04
+    environment:
+      name: keep-awake-timer
+      deployment: false
+    steps:
+      - run: "true"
+
   visit:
+    needs: wait
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -34,13 +47,13 @@ jobs:
                   for _ in range(60):
                       wake = page.get_by_role("button", name="Yes, get this app back up!")
                       if await wake.count():
-                          print("App was asleep; waking it")
+                          print("::warning::App was asleep; waking it")
                           await wake.click()
                       for frame in page.frames:
                           try:
                               if await frame.locator("button:has-text('Predict')").count():
                                   print("App is awake")
-                                  await page.wait_for_timeout(5000)
+                                  await page.wait_for_timeout(60000)
                                   await browser.close()
                                   return
                           except Exception:
@@ -49,3 +62,23 @@ jobs:
                   raise SystemExit("The app did not come up within 5 minutes")
 
           asyncio.run(main())
+
+  next:
+    needs: visit
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          timer=$(gh api "repos/$GH_REPO/environments/keep-awake-timer" \
+            --jq '[.protection_rules[] | select(.type == "wait_timer") | .wait_timer] | add // 0')
+          queued=$(gh run list --workflow keep-awake.yml --limit 20 --json status,createdAt \
+            --jq '[.[] | select(.status != "completed" and .status != "in_progress" and now - (.createdAt | fromdateiso8601) < 21600)] | length')
+          echo "timer=$timer queued=$queued"
+          if [ "$timer" -gt 0 ] && [ "$queued" -eq 0 ]; then
+            gh workflow run keep-awake.yml --ref main -f chained=true
+          fi

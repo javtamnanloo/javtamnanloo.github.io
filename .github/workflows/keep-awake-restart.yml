@@ -1,0 +1,24 @@
+name: Restart keep-awake
+
+on:
+  schedule:
+    - cron: "23 * * * *"
+  workflow_dispatch:
+
+permissions:
+  actions: write
+
+jobs:
+  restart:
+    runs-on: ubuntu-24.04
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          alive=$(gh run list --workflow keep-awake.yml --limit 20 --json status,createdAt \
+            --jq '[.[] | select(.status != "completed" and now - (.createdAt | fromdateiso8601) < 21600)] | length')
+          echo "alive=$alive"
+          if [ "$alive" -eq 0 ]; then
+            gh workflow run keep-awake.yml --ref main
+          fi
