@@ -101,3 +101,4 @@ jobs:
           if [ "$timer" -gt 0 ] && [ "$queued" -eq 0 ]; then
             gh workflow run keep-awake.yml --ref main -f chained=true
           fi
+          gh workflow enable keep-awake-restart.yml || true
